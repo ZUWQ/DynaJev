@@ -1,0 +1,321 @@
+{
+  "protocol": "snake-skillbook-v1",
+  "version": 0,
+  "mode": "generated",
+  "update_summary": "本次合并把六个种子（seed6–11，各种子内5种策略×3种格式为同一环境种子的重复条件，非独立环境种子）候选阶段的30条规则去重为5条共享技能：(1) 生效动作碰撞闸门：合并各种子'反向请求被强制为当前方向'与'直行撞墙/障碍前核查'类规则（seed7/9/10/11各自版本与seed8的两个独立技能并为一）；(2) 口袋/死端入口守卫：合并六种子的死袋、零出口、单入口走廊与低面积禁入规则；阈值冲突统一为'结构出口/岔口检查'与'面积<移动后身长硬下限'并列，seed6的'身长+2'并入结构检查表述，seed10的'2倍身长'降级为进食偏好阈值而非硬规则；(3) 条件化进食：合并'安全相邻进食'（seed7/8/9）与'陷阱食物跳过'（seed6/8/11）为一条以面积硬下限为守卫的规则，进食余量≥2倍身长的偏好来自seed10，寿命条件作为辅助；(4) 计划/交接实时复核：合并seed6方向-坐标校验、seed7 handoff几何校验、seed9计划逐步复核、seed10/11实时状态重估；(5) 开阔区面积优先与进食链：合并seed6面积偏好与seed10进食链，并按seed6候选自述的局限（静态面积高估口袋入口）把口袋闸门设为面积排序的前置，化解种子内'面积偏好正面例'与'同局口袋死亡'的张力。候选证据全部为失败模式或成功局步骤的观察性支持，无任何反例被引用；未做新rollout，不声称任何已测量的提升或因果。90局中14局综合成功，全部证据限于难度H与同一模型profile。",
+  "limitations_zh": [
+    "证据仅来自6个共享环境种子（actual_seed 8006–8011）难度H、同一模型profile的90局；同种子下不同策略/格式是重复条件而非独立环境种子，技能未获跨环境种子对照验证。",
+    "无新rollout；predicted_effect只是基于失败模式的预测，不构成已测量的改进或因果结论。",
+    "静态post-move flood-fill是启发式：忽略no-reverse约束与后续食物/身体变化，会高估口袋入口可达性；'面积<身长'硬下限与'2倍身长'进食偏好阈值均未经标定。",
+    "多数支持案例是后果性证据（终局被困状态、违反规则后的死亡步骤），口袋与陷阱食物的进入决策步骤多未被选中记录；部分死亡步之后的最终next state未知。",
+    "多个死亡发生在safe_actions为空的绝境：技能只能降低更早进入此类状态的概率，无法在当步挽救。",
+    "raw_plan与decision_information为记录文本摘录，可能截断、过期或含几何错误，不能假设fast actor看到全部规划文本；交接文本的SAFE标记本身可能是错的。",
+    "食物寿命条件（寿命<安全路径长则跳过）仅出现在记录规划文本中，缺少结果对照，仅作辅助条件保留。",
+    "候选阶段未引用任何反例，故contradicting_cases全部为空；这只表示所选证据中未出现反例，不代表规则无例外。"
+  ],
+  "skills": [
+    {
+      "skill_id": "EFFECTIVE_ACTION_GATE",
+      "name": "Effective-action collision gate with perpendicular fallback",
+      "timescale": "reactive",
+      "explanation_zh": "合并六种子候选中的生效动作核查类规则：与当前方向相反的请求会被引擎强制为当前方向，因此必须按生效动作（反向请求按直行）计算下一格。六个种子的可避免危险步骤全部是生效下一格为边界/内部障碍/身体仍直行，且当时存在安全的垂直动作；另有多例请求反向被强制直行撞墙。规则：提交前做生效碰撞检查，失败则改选生效下一格安全的垂直动作，并在其中取移动后可达面积最大者；尾格仅非生长回合可进入，生长进尾即碰撞。",
+      "trigger": {
+        "description": "Every step before emitting an action; critical when the straight-ahead cell may be blocked or a reverse request is contemplated.",
+        "predicates": [
+          "requested action equals opposite(snake_dir) and will be coerced to the current direction",
+          "effective next head cell (after coercion) is a border wall, internal obstacle, or body cell; a tail cell is enterable only on a non-growing move, growing into the tail collides",
+          "at least one perpendicular action has a free, in-bounds next cell"
+        ]
+      },
+      "invariants": [
+        "Never submit an action whose effective (post-coercion) next cell is a border, internal obstacle, or non-vacating body cell",
+        "Never use a reverse-direction request as a turn-around or escape; it always executes the current direction",
+        "A tail cell may be entered only on a non-growing move; growing into the tail collides"
+      ],
+      "procedure": [
+        "Resolve each candidate request to its effective action: an opposite-direction request executes as the current direction",
+        "Compute the effective next head cell from the live head and body",
+        "Reject the candidate if that cell is a border wall, internal obstacle, or body cell (tail-vacate exception only for non-growing moves)",
+        "If the intended action was rejected, emit a perpendicular direction whose next cell is verified free, preferring the larger post-move reachable area",
+        "If no effective action passes, the state is already trapped: emit the largest-area move and rely on earlier guards to avoid such states"
+      ],
+      "stop": "Leave this gate once the effective next cell of the current direction is verified free; if every effective action fails, survival is unrecoverable at this step - prevention must happen earlier.",
+      "fast_instruction": "GUARD: a request opposite to your current direction executes as the current direction. Each step check the EFFECTIVE next cell: border, obstacle or body (tail enters only on a non-growing move) makes it fatal. ACTION: if straight is blocked, emit a perpendicular direction with a free next cell, preferring larger post-move flood-fill area. SWITCH: resume normal targeting once the ahead cell is free; if no effective move is safe, you are already trapped.",
+      "predicted_effect": {
+        "metric": "survival",
+        "direction": "increase"
+      },
+      "evidence": {
+        "supporting_cases": [
+          "historical-case-0097",
+          "historical-case-0085",
+          "historical-case-0100",
+          "historical-case-0072",
+          "historical-case-0143",
+          "historical-case-0093",
+          "historical-case-0061",
+          "historical-case-0068",
+          "historical-case-0073",
+          "historical-case-0094",
+          "historical-case-0106",
+          "historical-case-0144",
+          "historical-case-0138",
+          "historical-case-0132",
+          "historical-case-0116",
+          "historical-case-0075",
+          "historical-case-0080",
+          "historical-case-0117",
+          "historical-case-0069",
+          "historical-case-0089",
+          "historical-case-0104",
+          "historical-case-0140",
+          "historical-case-0141",
+          "historical-case-0066",
+          "historical-case-0084",
+          "historical-case-0090",
+          "historical-case-0096"
+        ],
+        "contradicting_cases": []
+      }
+    },
+    {
+      "skill_id": "POCKET_EXIT_GUARD",
+      "name": "Dead-end pocket and sub-length area entry ban",
+      "timescale": "reactive",
+      "explanation_zh": "合并六种子反复出现的死端口袋/走廊死亡：目标格除来向外无自由出口、或入口阻挡flood-fill连通区无岔口、或面积小于移动后身长。反向请求会被强制回入口方向，进入单入口口袋后即使蛇长为1也必死，多个终局记录safe_actions为空；口袋上的食物是陷阱，多局的记录规划文本自行标注陷阱仍被路由进入。规则：进入任何格子前做结构出口与面积检查，不通过则拒绝进入并放弃口袋食物，改取面积最大的安全动作；口袋可能随后续身体移动重新打开，需每回合复检。",
+      "trigger": {
+        "description": "Evaluating any candidate next cell or food target, especially cells against borders/corners, food inside enclosed regions, or cells whose only exit is the approach cell.",
+        "predicates": [
+          "destination cell's free neighbors, excluding border/obstacle/body and the entry cell the head occupies, number zero",
+          "flood-fill from the destination with the approach cell blocked yields a region with no junction cell (no cell with two or more onward free exits)",
+          "flood-fill area reachable from the destination is smaller than the post-move body length",
+          "positive food lies on the destination cell or is reachable only through such a pocket"
+        ]
+      },
+      "invariants": [
+        "Never enter a cell whose only onward exit is the reverse-banned approach cell, regardless of food value there",
+        "Never enter a region whose reachable area is below the post-move body length",
+        "Pocket food is trap food: exclude it from targeting"
+      ],
+      "procedure": [
+        "For each one-step-safe candidate, flood the free cells reachable from its destination with the approach cell blocked",
+        "Reject the candidate if the region has no junction beyond the approach or its area is below the post-move body length",
+        "Skip food whose cell or only approach passes through a rejected pocket; retarget to food in the large open region",
+        "Among passing candidates take the largest reachable area",
+        "If every legal move is rejected, the state is already trapped: emit the largest-area move and avoid re-entering such states"
+      ],
+      "stop": "Pass the destination to area ranking once it keeps at least one onward exit beyond the approach and area at or above body length; re-check each turn as body and food change; if no move passes, survival is already lost.",
+      "fast_instruction": "Before entering any cell (especially food), flood free cells from the destination with your approach cell blocked. If that region has no junction beyond the approach, or its area < your post-move body length, do NOT enter - it is a one-way pocket and reverse is coerced back to the entry. Skip pocket food, retarget to food in the open region, and take the largest-area safe move. If every legal move fails this gate, you are already trapped: maximize flooded area. Re-check every turn.",
+      "predicted_effect": {
+        "metric": "survival",
+        "direction": "increase"
+      },
+      "evidence": {
+        "supporting_cases": [
+          "historical-case-0092",
+          "historical-case-0142",
+          "historical-case-0110",
+          "historical-case-0077",
+          "historical-case-0129",
+          "historical-case-0114",
+          "historical-case-0130",
+          "historical-case-0067",
+          "historical-case-0121",
+          "historical-case-0063",
+          "historical-case-0132",
+          "historical-case-0116",
+          "historical-case-0123",
+          "historical-case-0065",
+          "historical-case-0124",
+          "historical-case-0134",
+          "historical-case-0099",
+          "historical-case-0108",
+          "historical-case-0057",
+          "historical-case-0059",
+          "historical-case-0109",
+          "historical-case-0135",
+          "historical-case-0070"
+        ],
+        "contradicting_cases": []
+      }
+    },
+    {
+      "skill_id": "SAFE_FOOD_AREA_GUARD",
+      "name": "Conditional food intake with area floor and trap skip",
+      "timescale": "reactive",
+      "explanation_zh": "合并'安全进食'与'陷阱食物跳过'两类候选：成功局与长存活局的共同得分模式是一步可达、无碰撞、进食后可达面积充裕的正食物进食；而进食后静态面积低于身长的进食全部在数步内被困死，且慢规划已判定食物为陷阱时fast层仍可能执行，守卫必须写在决策层。规则硬下限：进食（或进入任何格）后可达面积≥移动后身长，低于即视为陷阱食物放弃并任其过期；保守偏好：面积≥2倍身长时才优先于纯生存移动进食；寿命短于安全路径长或需穿口袋的食物不追，口袋食物由口袋守卫先行拦截。",
+      "trigger": {
+        "description": "A positive-value food is visible and some safe action's next head would land on it, or a routed target points at such a food.",
+        "predicates": [
+          "next cell of a collision-free effective action contains positive food (value > 0)",
+          "post-move flood-fill area computed with the grown body blocked is below the post-move body length (trap)",
+          "post-eat area is at least twice the post-move body length (observed safe eats kept several times body length)",
+          "remaining food lifespan is shorter than the safe route length to it"
+        ]
+      },
+      "invariants": [
+        "Never eat into a cell or region leaving post-eat reachable area below the post-move body length",
+        "Food value and lifespan urgency never override the survival gates",
+        "Among qualifying food candidates prefer the larger post-eat area margin / shorter safe route"
+      ],
+      "procedure": [
+        "Enumerate effective actions whose next cell holds positive food and that pass the collision and pocket gates",
+        "Compute post-eat reachable area with the grown body blocked; reject any candidate below body length as trap food and let it expire",
+        "Among passing food candidates prefer the largest area margin; when area is at least twice body length, prefer eating over pure survival moves",
+        "Skip food whose remaining lifespan is shorter than the safe route length or whose approach needs a pocket",
+        "If no food passes, take the largest-area safe move toward the next reachable food and re-scan next turn"
+      ],
+      "stop": "Stop eating and switch to max-area survival moves when no food satisfies the area floor and lifespan condition; resume the food chain once a qualifying food appears or the body shrinks relative to available area.",
+      "fast_instruction": "Eat positive food only if the move is collision-free and post-eat flood-fill area >= your post-move body length; prefer eating when area >= 2x body length. If area < body length, that food is a trap: skip it, let it expire, take the largest-area safe move. Also skip food whose lifespan < safe route length or whose approach goes through a pocket. SWITCH: resume eating as soon as a qualifying food appears; pocket food stays excluded by the pocket gate.",
+      "predicted_effect": {
+        "metric": "combined_success",
+        "direction": "increase"
+      },
+      "evidence": {
+        "supporting_cases": [
+          "historical-case-0060",
+          "historical-case-0111",
+          "historical-case-0137",
+          "historical-case-0101",
+          "historical-case-0062",
+          "historical-case-0112",
+          "historical-case-0131",
+          "historical-case-0087",
+          "historical-case-0115",
+          "historical-case-0103",
+          "historical-case-0122",
+          "historical-case-0064",
+          "historical-case-0074",
+          "historical-case-0133",
+          "historical-case-0076",
+          "historical-case-0081",
+          "historical-case-0082",
+          "historical-case-0095",
+          "historical-case-0118",
+          "historical-case-0083",
+          "historical-case-0096",
+          "historical-case-0058",
+          "historical-case-0105",
+          "historical-case-0120"
+        ],
+        "contradicting_cases": []
+      }
+    },
+    {
+      "skill_id": "PLAN_LIVE_RECHECK",
+      "name": "Verify recorded plan or handoff against the live state",
+      "timescale": "event",
+      "explanation_zh": "合并方向-坐标校验、handoff几何校验、计划逐步复核与实时状态重估：记录的raw_plan/handoff可能基于旧头部位置、误读边界，或把非法动作（含被反向强制约束禁止的动作）标为SAFE，照抄执行导致撞墙/撞障碍；同一格式中也有明确发现'计划按不同状态写'并按当前状态重算后安全进食的正面记录。规则：记录路线只当提示，执行前用实时头部、边界、障碍、身体重算其首步几何并套用安全闸门，声称格与模拟格不符或目标格被阻挡即弃用整条路线，本回合改取已验证安全动作。",
+      "trigger": {
+        "description": "A recorded plan, fast-handoff, or route step (including a 'DIR->cell' safety claim) is about to be executed.",
+        "predicates": [
+          "direction label paired with a target cell in plan/handoff text disagrees with the direction recomputed from the head-to-cell delta",
+          "route's assumed head or direction differs from the live head or direction",
+          "next recorded step's target cell is a border, obstacle, or body cell in the current observation",
+          "handoff marks a step SAFE although its effective next cell is reverse-coerced or blocked"
+        ]
+      },
+      "invariants": [
+        "Recorded route text is a hint, never a directive; the live observation is the only execution authority",
+        "A single geometric mismatch invalidates the whole route, not just the current step",
+        "Every emitted direction must still pass the collision and pocket gates after re-verification"
+      ],
+      "procedure": [
+        "Read the recorded next action and its claimed target cell",
+        "Recompute from the LIVE head: map the head-to-target delta to a direction (dx>0 R, dx<0 L, dy>0 U, dy<0 D) and simulate the recorded action with reverse coercion",
+        "Verify the simulated next cell equals the claimed cell and is free of wall/obstacle/body",
+        "On any mismatch or blocked target, discard the entire route and pick a verified safe action this turn (prefer one that still reaches safe food)",
+        "While the route keeps verifying, re-check every successive step as body and food change"
+      ],
+      "stop": "Follow the recorded route only while each step re-verifies against the live state; at the first mismatch, abandon it and recompute from the observation every turn.",
+      "fast_instruction": "Treat any recorded plan/handoff step (including 'DIR->cell SAFE' claims) as unverified. Recompute from the LIVE head: the action's simulated next cell must equal the claimed target and be free of wall/obstacle/body; if the food actually lies in another direction, trust the geometry. On any mismatch, discard the whole route and take a verified safe action now (prefer one that still eats safe food). SWITCH: keep following only while every step re-verifies each turn.",
+      "predicted_effect": {
+        "metric": "survival",
+        "direction": "increase"
+      },
+      "evidence": {
+        "supporting_cases": [
+          "historical-case-0077",
+          "historical-case-0105",
+          "historical-case-0078",
+          "historical-case-0086",
+          "historical-case-0098",
+          "historical-case-0102",
+          "historical-case-0145",
+          "historical-case-0107",
+          "historical-case-0139",
+          "historical-case-0080",
+          "historical-case-0125",
+          "historical-case-0126",
+          "historical-case-0096",
+          "historical-case-0066",
+          "historical-case-0084"
+        ],
+        "contradicting_cases": []
+      }
+    },
+    {
+      "skill_id": "OPEN_AREA_PRIORITY",
+      "name": "Max-area ranking and margin food chaining",
+      "timescale": "strategic",
+      "explanation_zh": "合并面积偏好与进食链：在通过生效动作闸门与口袋闸门的候选中按移动后静态可达面积取最大；记录显示同一分叉上选低面积侧（9对28）的episode无一存活到horizon，而综合成功episode由连续'安全且余量充足'的进食构成。策略：无合格食物的回合取最大面积安全移动并向下一个可达食物靠拢，余量恢复到进食条件后恢复进食链。立即后果是本回合提交最大面积的已验证安全动作。静态面积是启发式，忽略no-reverse并会高估口袋入口，必须以结构口袋闸门为前置，永远不覆盖它。",
+      "trigger": {
+        "description": "Two or more candidate moves pass the collision and pocket gates, or a choice must be made between eating and survival moves during food seeking.",
+        "predicates": [
+          "at least two next cells pass the collision and pocket gates",
+          "static post-move reachable areas differ across the surviving candidates",
+          "a qualifying food (area floor and lifespan met) exists, or none exists"
+        ]
+      },
+      "invariants": [
+        "Rank only candidates that already passed the collision and pocket gates",
+        "Static flood-fill area is a heuristic; it never overrides the structural exit check",
+        "Every submitted move must be collision-free; survival moves never enter sub-margin regions when avoidable"
+      ],
+      "procedure": [
+        "After the gates, compute static post-move flood-fill area for each surviving candidate",
+        "Select the maximum-area candidate; break ties toward food in the open region",
+        "When a food qualifies under the intake guard, chain eating through cells that keep area at or above twice the body length",
+        "When no food qualifies, take max-area safe moves that shorten the distance to the nearest reachable food",
+        "Recompute every turn as body, food, and obstacles change"
+      ],
+      "stop": "Switch from area-maximization to eating when a qualifying food appears; switch back to pure max-area survival when the best move's margin falls below the intake floor.",
+      "fast_instruction": "After the collision and pocket gates, rank surviving moves by static post-move flood-fill area and take the maximum; a far-lower-area move is last resort. With a qualifying food (area >= 2x body length, lifespan OK), chain eating through high-area cells; with none, take max-area safe moves toward the nearest reachable food. Re-rank every turn. Area is a heuristic - it follows, never overrides, the pocket gate.",
+      "predicted_effect": {
+        "metric": "combined_success",
+        "direction": "increase"
+      },
+      "evidence": {
+        "supporting_cases": [
+          "historical-case-0071",
+          "historical-case-0119",
+          "historical-case-0136",
+          "historical-case-0091",
+          "historical-case-0079",
+          "historical-case-0088",
+          "historical-case-0113",
+          "historical-case-0076",
+          "historical-case-0095",
+          "historical-case-0118",
+          "historical-case-0127",
+          "historical-case-0128"
+        ],
+        "contradicting_cases": []
+      }
+    }
+  ],
+  "instructions": {
+    "fast": "Shared Snake skillbook V0 — Fast instructions\nApply a rule only when its observable guard holds; re-check against the current state.\n[EFFECTIVE_ACTION_GATE] GUARD: a request opposite to your current direction executes as the current direction. Each step check the EFFECTIVE next cell: border, obstacle or body (tail enters only on a non-growing move) makes it fatal. ACTION: if straight is blocked, emit a perpendicular direction with a free next cell, preferring larger post-move flood-fill area. SWITCH: resume normal targeting once the ahead cell is free; if no effective move is safe, you are already trapped.\n[POCKET_EXIT_GUARD] Before entering any cell (especially food), flood free cells from the destination with your approach cell blocked. If that region has no junction beyond the approach, or its area < your post-move body length, do NOT enter - it is a one-way pocket and reverse is coerced back to the entry. Skip pocket food, retarget to food in the open region, and take the largest-area safe move. If every legal move fails this gate, you are already trapped: maximize flooded area. Re-check every turn.\n[SAFE_FOOD_AREA_GUARD] Eat positive food only if the move is collision-free and post-eat flood-fill area >= your post-move body length; prefer eating when area >= 2x body length. If area < body length, that food is a trap: skip it, let it expire, take the largest-area safe move. Also skip food whose lifespan < safe route length or whose approach goes through a pocket. SWITCH: resume eating as soon as a qualifying food appears; pocket food stays excluded by the pocket gate.\n[PLAN_LIVE_RECHECK] Treat any recorded plan/handoff step (including 'DIR->cell SAFE' claims) as unverified. Recompute from the LIVE head: the action's simulated next cell must equal the claimed target and be free of wall/obstacle/body; if the food actually lies in another direction, trust the geometry. On any mismatch, discard the whole route and take a verified safe action now (prefer one that still eats safe food). SWITCH: keep following only while every step re-verifies each turn.\n[OPEN_AREA_PRIORITY] After the collision and pocket gates, rank surviving moves by static post-move flood-fill area and take the maximum; a far-lower-area move is last resort. With a qualifying food (area >= 2x body length, lifespan OK), chain eating through high-area cells; with none, take max-area safe moves toward the nearest reachable food. Re-rank every turn. Area is a heuristic - it follows, never overrides, the pocket gate.",
+    "slow": "Shared Snake skillbook V0 — Slow instructions\n\n[EFFECTIVE_ACTION_GATE] Effective-action collision gate with perpendicular fallback (reactive)\nTrigger: Every step before emitting an action; critical when the straight-ahead cell may be blocked or a reverse request is contemplated.\nPredicates: requested action equals opposite(snake_dir) and will be coerced to the current direction; effective next head cell (after coercion) is a border wall, internal obstacle, or body cell; a tail cell is enterable only on a non-growing move, growing into the tail collides; at least one perpendicular action has a free, in-bounds next cell\nInvariants: Never submit an action whose effective (post-coercion) next cell is a border, internal obstacle, or non-vacating body cell; Never use a reverse-direction request as a turn-around or escape; it always executes the current direction; A tail cell may be entered only on a non-growing move; growing into the tail collides\n1. Resolve each candidate request to its effective action: an opposite-direction request executes as the current direction\n2. Compute the effective next head cell from the live head and body\n3. Reject the candidate if that cell is a border wall, internal obstacle, or body cell (tail-vacate exception only for non-growing moves)\n4. If the intended action was rejected, emit a perpendicular direction whose next cell is verified free, preferring the larger post-move reachable area\n5. If no effective action passes, the state is already trapped: emit the largest-area move and rely on earlier guards to avoid such states\nStop/switch: Leave this gate once the effective next cell of the current direction is verified free; if every effective action fails, survival is unrecoverable at this step - prevention must happen earlier.\n\n[POCKET_EXIT_GUARD] Dead-end pocket and sub-length area entry ban (reactive)\nTrigger: Evaluating any candidate next cell or food target, especially cells against borders/corners, food inside enclosed regions, or cells whose only exit is the approach cell.\nPredicates: destination cell's free neighbors, excluding border/obstacle/body and the entry cell the head occupies, number zero; flood-fill from the destination with the approach cell blocked yields a region with no junction cell (no cell with two or more onward free exits); flood-fill area reachable from the destination is smaller than the post-move body length; positive food lies on the destination cell or is reachable only through such a pocket\nInvariants: Never enter a cell whose only onward exit is the reverse-banned approach cell, regardless of food value there; Never enter a region whose reachable area is below the post-move body length; Pocket food is trap food: exclude it from targeting\n1. For each one-step-safe candidate, flood the free cells reachable from its destination with the approach cell blocked\n2. Reject the candidate if the region has no junction beyond the approach or its area is below the post-move body length\n3. Skip food whose cell or only approach passes through a rejected pocket; retarget to food in the large open region\n4. Among passing candidates take the largest reachable area\n5. If every legal move is rejected, the state is already trapped: emit the largest-area move and avoid re-entering such states\nStop/switch: Pass the destination to area ranking once it keeps at least one onward exit beyond the approach and area at or above body length; re-check each turn as body and food change; if no move passes, survival is already lost.\n\n[SAFE_FOOD_AREA_GUARD] Conditional food intake with area floor and trap skip (reactive)\nTrigger: A positive-value food is visible and some safe action's next head would land on it, or a routed target points at such a food.\nPredicates: next cell of a collision-free effective action contains positive food (value > 0); post-move flood-fill area computed with the grown body blocked is below the post-move body length (trap); post-eat area is at least twice the post-move body length (observed safe eats kept several times body length); remaining food lifespan is shorter than the safe route length to it\nInvariants: Never eat into a cell or region leaving post-eat reachable area below the post-move body length; Food value and lifespan urgency never override the survival gates; Among qualifying food candidates prefer the larger post-eat area margin / shorter safe route\n1. Enumerate effective actions whose next cell holds positive food and that pass the collision and pocket gates\n2. Compute post-eat reachable area with the grown body blocked; reject any candidate below body length as trap food and let it expire\n3. Among passing food candidates prefer the largest area margin; when area is at least twice body length, prefer eating over pure survival moves\n4. Skip food whose remaining lifespan is shorter than the safe route length or whose approach needs a pocket\n5. If no food passes, take the largest-area safe move toward the next reachable food and re-scan next turn\nStop/switch: Stop eating and switch to max-area survival moves when no food satisfies the area floor and lifespan condition; resume the food chain once a qualifying food appears or the body shrinks relative to available area.\n\n[PLAN_LIVE_RECHECK] Verify recorded plan or handoff against the live state (event)\nTrigger: A recorded plan, fast-handoff, or route step (including a 'DIR->cell' safety claim) is about to be executed.\nPredicates: direction label paired with a target cell in plan/handoff text disagrees with the direction recomputed from the head-to-cell delta; route's assumed head or direction differs from the live head or direction; next recorded step's target cell is a border, obstacle, or body cell in the current observation; handoff marks a step SAFE although its effective next cell is reverse-coerced or blocked\nInvariants: Recorded route text is a hint, never a directive; the live observation is the only execution authority; A single geometric mismatch invalidates the whole route, not just the current step; Every emitted direction must still pass the collision and pocket gates after re-verification\n1. Read the recorded next action and its claimed target cell\n2. Recompute from the LIVE head: map the head-to-target delta to a direction (dx>0 R, dx<0 L, dy>0 U, dy<0 D) and simulate the recorded action with reverse coercion\n3. Verify the simulated next cell equals the claimed cell and is free of wall/obstacle/body\n4. On any mismatch or blocked target, discard the entire route and pick a verified safe action this turn (prefer one that still reaches safe food)\n5. While the route keeps verifying, re-check every successive step as body and food change\nStop/switch: Follow the recorded route only while each step re-verifies against the live state; at the first mismatch, abandon it and recompute from the observation every turn.\n\n[OPEN_AREA_PRIORITY] Max-area ranking and margin food chaining (strategic)\nTrigger: Two or more candidate moves pass the collision and pocket gates, or a choice must be made between eating and survival moves during food seeking.\nPredicates: at least two next cells pass the collision and pocket gates; static post-move reachable areas differ across the surviving candidates; a qualifying food (area floor and lifespan met) exists, or none exists\nInvariants: Rank only candidates that already passed the collision and pocket gates; Static flood-fill area is a heuristic; it never overrides the structural exit check; Every submitted move must be collision-free; survival moves never enter sub-margin regions when avoidable\n1. After the gates, compute static post-move flood-fill area for each surviving candidate\n2. Select the maximum-area candidate; break ties toward food in the open region\n3. When a food qualifies under the intake guard, chain eating through cells that keep area at or above twice the body length\n4. When no food qualifies, take max-area safe moves that shorten the distance to the nearest reachable food\n5. Recompute every turn as body, food, and obstacles change\nStop/switch: Switch from area-maximization to eating when a qualifying food appears; switch back to pure max-area survival when the best move's margin falls below the intake floor."
+  },
+  "provenance": {
+    "artifact_role": "fixed_evaluation_skillbook",
+    "source": "Historical induction and revision on a broader development matrix.",
+    "historical_evidence": "Anonymized case identifiers; source trajectories are not included.",
+    "evaluation_instruction_sha256": {
+      "fast": "1a169553d0eddea8d8a44c6a7465061c4515b290251e37d6e4eb658b3bdde367",
+      "slow": "7176f333e463340d52c5e6bebbc5d6c99ffed2b0149592c1047b11ee002fe6b0"
+    },
+    "exact_historical_induction_reproducible_from_this_release": false
+  }
+}

@@ -1,0 +1,319 @@
+import argparse
+import importlib
+import importlib.util
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from datetime import datetime
+from types import ModuleType
+from typing import Any
+
+import pandas as pd
+import pygame
+import yaml
+from PIL import Image
+
+import realtimegym
+from realtimegym.agents.action_context import ActionContextBuilder
+from realtimegym.agents.agile import AgileThinker
+from realtimegym.agents.agile_jev import AgileJev
+from realtimegym.agents.jev import JevAgent
+from realtimegym.agents.planning import PlanningAgent
+from realtimegym.agents.reactive import ReactiveAgent
+from realtimegym.paths import NEW_RUNS_ROOT
+
+
+def _load_prompt_module(specifier: str) -> ModuleType:
+    """
+    Load prompt module from:
+      - dotted module name (recommended), e.g. "realtimegym.prompts.freeway"
+      - file path (backward compatibility), e.g. "configs/prompts/freeway.py"
+      - path-like with slashes, e.g. "configs/prompts/freeway"
+    Returns imported module.
+    """
+    project_root = os.getcwd()
+
+    # 1) Try resolve as file path (with or without .py)
+    candidates = [specifier]
+    if not specifier.endswith(".py"):
+        candidates.append(specifier + ".py")
+    # also try relative to project root
+    candidates += [os.path.join(project_root, c) for c in list(candidates)]
+    for p in candidates:
+        if os.path.exists(p) and os.path.isfile(p):
+            name = "realtimegym._prompt_" + os.path.splitext(os.path.basename(p))[0]
+            spec = importlib.util.spec_from_file_location(name, p)
+            if spec is None:
+                continue
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)  # type: ignore
+            return module
+
+    # 2) Try convert slashes to dots and import as module
+    modname = specifier.replace("/", ".")
+    if modname.endswith(".py"):
+        modname = modname[:-3]
+    # ensure project root on sys.path so 'configs' can be found if it's not a package
+    if project_root not in sys.path:
+        sys.path.insert(0, project_root)
+    try:
+        return importlib.import_module(modname)
+    except Exception as e:
+        raise ImportError(
+            f"Cannot load prompt module '{specifier}' as path or module ({e}). "
+            "Recommended: use module name (e.g. realtimegym.prompts.freeway). "
+            "For backward compatibility, file paths are also supported (e.g. configs/prompts/freeway.py)."
+        )
+
+
+def check_args(args: argparse.Namespace) -> None:
+    if args.mode in {"planning", "jev"}:
+        assert args.internal_budget == 0, (
+            "Internal budget must be 0 when mode is planning or jev."
+        )
+    else:
+        assert args.internal_budget > 0, (
+            "Internal budget must be positive for reactive/agile modes."
+        )
+    assert args.internal_budget <= args.time_pressure, (
+        "Internal budget must be less than or equal to time pressure when method is fast."
+    )
+    if args.mode in {"planning", "agile", "agilejev"}:
+        assert args.planning_model_config is not None, (
+            "--planning-model-config is required by this mode."
+        )
+    if args.mode in {"reactive", "agile"}:
+        assert args.reactive_model_config is not None, (
+            "--reactive-model-config is required by this mode."
+        )
+    if args.mode in {"jev", "agilejev"}:
+        assert args.jev_model_config is not None, (
+            "--jev-model-config is required by this mode."
+        )
+
+
+def game_loop(file: str, raw_seed: int, args: argparse.Namespace) -> dict[str, Any]:
+    version = (
+        "0"
+        if args.cognitive_load == "E"
+        else "1"
+        if args.cognitive_load == "M"
+        else "2"
+    )
+
+    env, seed, render = realtimegym.make(
+        f"{args.game.capitalize()}-v{version}",
+        seed=raw_seed,
+        render=args.save_trajectory_gifs,
+    )
+    with open(args.prompt_config, "r") as f:
+        prompt_config = yaml.safe_load(f)
+    assert args.game in prompt_config, "Game not found in prompt config."
+
+    common = {
+        "prompts": _load_prompt_module(prompt_config[args.game]),
+        "file": file,
+        "time_unit": args.time_unit,
+    }
+    use_action_context = args.action_context and args.mode in {"reactive", "agile"}
+    action_context_builder = (
+        ActionContextBuilder(args.game) if use_action_context else None
+    )
+
+    if args.mode == "reactive":
+        agent = ReactiveAgent(
+            **common,
+            model1_config=args.reactive_model_config,
+            internal_budget=args.internal_budget,
+            action_context_builder=action_context_builder,
+        )
+    elif args.mode == "planning":
+        agent = PlanningAgent(
+            **common,
+            model2_config=args.planning_model_config,
+            skip_action=args.game != "overcooked",
+        )
+    elif args.mode == "agile":
+        agent = AgileThinker(
+            **common,
+            model1_config=args.reactive_model_config,
+            model2_config=args.planning_model_config,
+            internal_budget=args.internal_budget,
+            action_context_builder=action_context_builder,
+        )
+    elif args.mode == "jev":
+        agent = JevAgent(
+            **common,
+            game=args.game,
+            model_config=args.jev_model_config,
+        )
+    elif args.mode == "agilejev":
+        agent = AgileJev(
+            **common,
+            model2_config=args.planning_model_config,
+            jev_model_config=args.jev_model_config,
+            internal_budget=args.internal_budget,
+            game=args.game,
+        )
+    else:
+        raise NotImplementedError("mode not recognized.")
+
+    if args.checkpoint is not None:  # resume from checkpoint
+        checkpoint_file = file.replace(args.log_dir, args.checkpoint)
+        df = pd.read_csv(checkpoint_file)
+        obs, done = env.reset()
+        for a in df["action"]:
+            obs, done, reward, reset_flag = env.step(a)
+        if done:
+            ret = {
+                "seed": seed,
+                "reward": env.reward,
+                "total_time": 0,
+                "log_dir": os.path.dirname(file),
+            }
+            return ret
+        else:
+            env, seed, render = realtimegym.make(
+                f"{args.game.capitalize()}-v{version}",
+                seed=raw_seed,
+                render=args.save_trajectory_gifs,
+            )
+            agent.resume_from_checkpoint(env, checkpoint_file)
+    start_time = time.time()
+    surfaces = []
+
+    # New API loop: obs, done = env.reset()
+    obs, done = env.reset()
+    if render is not None:
+        surfaces.append(render.render(env))
+    while not done:
+        agent.observe(obs)
+        agent.think(timeout=args.time_pressure)
+        action = agent.act()
+        obs, done, reward, reset_flag = env.step(action)
+        env.summary()
+        agent.log(reward, reset_flag)
+        if render is not None:
+            surfaces.append(render.render(env))
+    if render is not None:
+        gif_path = file.replace(".csv", ".gif")
+        images = [pygame.surfarray.array3d(surface) for surface in surfaces]
+        pil_images = [
+            Image.fromarray(images[i].swapaxes(0, 1)) for i in range(len(images))
+        ]
+        pil_images[0].save(
+            gif_path,
+            save_all=True,
+            append_images=pil_images[1:],
+            duration=1000,
+            loop=0,
+        )
+    ret = {
+        "seed": seed,
+        "reward": env.reward,
+        "total_time": time.time() - start_time,
+        "log_dir": os.path.dirname(file),
+    }
+    del env
+    return ret
+
+
+def main() -> None:
+    """Main CLI entry point for the Real-time Reasoning Gym."""
+    args = argparse.ArgumentParser(
+        description="Real-time reasoning gym configurations."
+    )
+    args.add_argument("--planning-model-config", type=str, default=None)
+    args.add_argument("--reactive-model-config", type=str, default=None)
+    args.add_argument("--jev-model-config", type=str, default=None)
+    args.add_argument(
+        "--prompt-config", type=str, default="configs/example-prompts.yaml"
+    )
+    args.add_argument(
+        "--game",
+        type=str,
+        choices=["freeway", "snake", "overcooked"],
+        default="freeway",
+    )
+    args.add_argument(
+        "--time_unit", type=str, choices=["token", "seconds"], default="token"
+    )
+    args.add_argument("--time_pressure", type=int, default=8192)
+    args.add_argument("--cognitive_load", type=str, choices=["E", "M", "H"])
+    args.add_argument(
+        "--mode",
+        type=str,
+        choices=["agile", "agilejev", "jev", "reactive", "planning"],
+    )
+    args.add_argument("--internal_budget", type=int, default=8192)
+    args.add_argument("--log_dir", type=str, default=str(NEW_RUNS_ROOT))
+    args.add_argument("--seed_num", type=int, default=1)
+    args.add_argument("--repeat_times", type=int, default=1)
+    args.add_argument("--save_trajectory_gifs", action="store_true", default=False)
+    args.add_argument("--settings", type=str, nargs="+", default=[])
+    args.add_argument("--instance_num", type=int, default=None)
+    args.add_argument("--checkpoint", type=str, default=None)
+    args.add_argument(
+        "--action-context",
+        action="store_true",
+        help=(
+            "Give reactive/agile Qwen the deterministic action context. "
+            "Does not apply to jev/agilejev."
+        ),
+    )
+    args = args.parse_args()
+    if args.settings == []:
+        args.settings = [
+            f"{args.game}_{args.cognitive_load}_{args.time_pressure}_{args.mode}_{args.internal_budget}"
+        ]
+    instance = []
+    for setting in args.settings:
+        new_args = argparse.Namespace(**vars(args))
+        game, cognitive_load, time_pressure, mode, internal_budget = setting.split("_")
+        new_args.game = game
+        new_args.cognitive_load = cognitive_load
+        new_args.time_pressure = int(time_pressure)
+        new_args.mode = mode
+        new_args.internal_budget = int(internal_budget)
+        if new_args.mode in {"jev", "agilejev"}:
+            new_args.action_context = False
+        check_args(new_args)
+        log_dir = (
+            new_args.log_dir + f"/{setting}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        )
+        for seed in range(args.seed_num):
+            for r in range(args.repeat_times):
+                if not os.path.exists(log_dir + f"/{r}_{seed}.csv"):
+                    instance.append((log_dir + f"/{r}_{seed}.csv", seed, new_args))
+        if not os.path.exists(log_dir):
+            os.makedirs(log_dir)
+        if not os.path.exists(log_dir + "/args.log"):
+            with open(log_dir + "/args.log", "w") as f:
+                for arg, value in vars(new_args).items():
+                    f.write(f"{arg}: {value}\n")
+                f.write("\n")
+    if args.instance_num is not None:
+        assert args.instance_num == len(instance), "instance_num incorrect!"
+    with ProcessPoolExecutor(max_workers=len(instance)) as executor:
+        futures = [
+            executor.submit(game_loop, log_file, seed, args)
+            for (log_file, seed, args) in instance
+        ]
+        results = []
+        total = len(futures)
+        for idx, future in enumerate(as_completed(futures), 1):
+            result = future.result()
+            log_dir = result["log_dir"]
+            # remove log_dir from result
+            del result["log_dir"]
+            results.append(result)
+            with open(f"{log_dir}/args.log", "a") as f:
+                for key, value in result.items():
+                    f.write(f"{key}: {value} ")
+                f.write("\n-----------------------------\n")
+            print(f"Progress: {idx}/{total} ({idx / total * 100:.2f}%)")
+
+
+if __name__ == "__main__":
+    main()

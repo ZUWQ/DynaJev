@@ -1,0 +1,27 @@
+# GLM-5.3-Flash 慢规划；slow_handoff 也可复用本配置作为慢 Formatter。
+# API 地址和实际密钥直接写在本文件中。
+# 官方说明：https://docs.z.ai/guides/vlm/glm-5.3-flash
+model: glm-5.3-flash
+url: ${DYNAJEV_GLM53_FLASH_BASE_URL}
+api_key: "${DYNAJEV_GLM53_FLASH_API_KEY}"
+
+
+request_timeout: 600
+max_retries: 20  # 首次失败后最多重试 20 次；耗尽后报错，不跳过
+retry_base_delay: 30  # 两个 delay 相等时，每次重试前固定等待 30 秒
+retry_max_delay: 30
+audit_requests: true
+# 用对应模型的 tokenizer 切分累计规划前缀；首次加载需下载 tokenizer 文件。
+# 可改为已下载 tokenizer 的本地目录，不需要下载模型权重。
+tokenizer: zai-org/GLM-5.3-Flash
+tokenizer_local_files_only: false
+inference_parameters:
+  temperature: 0.3
+  top_p: 0.8
+  # 实验运行时会按阶段预算覆盖此值；包括思考和最终回答的输出。
+  max_tokens: 4096
+  # 智谱文档未列出 top_k、min_p、seed，不照搬 Qwen/vLLM 的这些参数。
+  extra_body:
+    reasoning_effort: max
+    thinking:
+      type: enabled

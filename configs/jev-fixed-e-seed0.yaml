@@ -1,0 +1,14 @@
+# Small paired-comparison pilot: one complete episode per game.
+# Keep this file unchanged and mirror these environment values for every policy.
+name: jev-fixed-e-seed0-v1
+games:
+  - freeway
+  - snake
+  - overcooked
+cognitive_load: E
+seeds:
+  - 0
+repeat_times: 1
+max_turns: 100
+save_trajectory_gifs: true
+model_config: configs/jev.yaml

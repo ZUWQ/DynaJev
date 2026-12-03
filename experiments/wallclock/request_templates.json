@@ -1,0 +1,509 @@
+{
+  "protocol": "snake-h-wallclock-request-templates-v1",
+  "description": "Fixed request parameters; live observations and planning messages are rebuilt by the runner. No trajectories or historical responses.",
+  "methods": {
+    "jev-only": {
+      "config": {
+        "max_steps": 30,
+        "planner_progress_budget": 0,
+        "decision_observation_tokens": 0,
+        "formatter_budget": 0,
+        "decision_budget": 0
+      },
+      "templates": {
+        "reactive": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "action": {
+              "type": "choice",
+              "instructions": {
+                "task": "Select the single best action for the current turn.",
+                "reactive_prompt": "",
+                "selection_rule": "Follow the reactive_prompt and return exactly one listed option key; do not invent hidden state."
+              },
+              "criteria": {
+                "move_left": {
+                  "action": "L",
+                  "meaning": "Move the snake head one cell left."
+                },
+                "move_right": {
+                  "action": "R",
+                  "meaning": "Move the snake head one cell right."
+                },
+                "move_up": {
+                  "action": "U",
+                  "meaning": "Move the snake head one cell up."
+                },
+                "move_down": {
+                  "action": "D",
+                  "meaning": "Move the snake head one cell down."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "prefix-completion": {
+      "config": {
+        "max_steps": 30,
+        "planner_progress_budget": 2048,
+        "decision_observation_tokens": 8960,
+        "formatter_budget": 0,
+        "decision_budget": 256
+      },
+      "templates": {
+        "planning": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 8192,
+          "extra_body": {
+            "reasoning_effort": "max",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "reactive": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "action": {
+              "type": "choice",
+              "instructions": {
+                "task": "Select the single best action for the current turn.",
+                "reactive_prompt": "",
+                "selection_rule": "Follow the reactive_prompt and return exactly one listed option key; do not invent hidden state."
+              },
+              "criteria": {
+                "move_left": {
+                  "action": "L",
+                  "meaning": "Move the snake head one cell left."
+                },
+                "move_right": {
+                  "action": "R",
+                  "meaning": "Move the snake head one cell right."
+                },
+                "move_up": {
+                  "action": "U",
+                  "meaning": "Move the snake head one cell up."
+                },
+                "move_down": {
+                  "action": "D",
+                  "meaning": "Move the snake head one cell down."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "prefix-per-step": {
+      "config": {
+        "max_steps": 30,
+        "planner_progress_budget": 2048,
+        "decision_observation_tokens": 8960,
+        "formatter_budget": 0,
+        "decision_budget": 256
+      },
+      "templates": {
+        "planning": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 2048,
+          "extra_body": {
+            "reasoning_effort": "max",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "reactive": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "action": {
+              "type": "choice",
+              "instructions": {
+                "task": "Select the single best action for the current turn.",
+                "reactive_prompt": "",
+                "selection_rule": "Follow the reactive_prompt and return exactly one listed option key; do not invent hidden state."
+              },
+              "criteria": {
+                "move_left": {
+                  "action": "L",
+                  "meaning": "Move the snake head one cell left."
+                },
+                "move_right": {
+                  "action": "R",
+                  "meaning": "Move the snake head one cell right."
+                },
+                "move_up": {
+                  "action": "U",
+                  "meaning": "Move the snake head one cell up."
+                },
+                "move_down": {
+                  "action": "D",
+                  "meaning": "Move the snake head one cell down."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "prefix-feedback": {
+      "config": {
+        "max_steps": 30,
+        "planner_progress_budget": 2048,
+        "decision_observation_tokens": 8960,
+        "formatter_budget": 0,
+        "decision_budget": 256
+      },
+      "templates": {
+        "planning": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 8192,
+          "extra_body": {
+            "reasoning_effort": "max",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "reactive": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "action": {
+              "type": "choice",
+              "instructions": {
+                "task": "Select the single best action for the current turn.",
+                "reactive_prompt": "",
+                "selection_rule": "Follow the reactive_prompt and return exactly one listed option key; do not invent hidden state."
+              },
+              "criteria": {
+                "move_left": {
+                  "action": "L",
+                  "meaning": "Move the snake head one cell left."
+                },
+                "move_right": {
+                  "action": "R",
+                  "meaning": "Move the snake head one cell right."
+                },
+                "move_up": {
+                  "action": "U",
+                  "meaning": "Move the snake head one cell up."
+                },
+                "move_down": {
+                  "action": "D",
+                  "meaning": "Move the snake head one cell down."
+                }
+              }
+            }
+          }
+        },
+        "replan": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "replan": {
+              "type": "choice",
+              "instructions": "Decide whether the current slow plan can safely guide the next one or two actions from the current state.\nUse only the supplied states, executed actions, and visible slow-plan prefix.\nIdentify the remaining intended actions when they are explicit; do not replay actions already executed or invent unseen plan steps.\nChoose REPLAN if following the remaining plan would create a concrete near-term collision or trap, if its target cannot be reached before expiry, or if its goal is complete with no applicable continuation.\nEvaluate risks using the actual game rules, expected body movement, and remaining food lifetime.\nChoose CONTINUE when the remaining guidance is still safe and applicable.\nNormal progress, unrelated new food, and an incomplete prefix alone do not justify replanning.\nSelect exactly one flag: REPLAN or CONTINUE. Do not explain your choice.\n",
+              "criteria": {
+                "REPLAN": "Discard the old plan and plan again from the current state.",
+                "CONTINUE": "Keep the current plan and reveal its next prefix."
+              }
+            }
+          }
+        }
+      }
+    },
+    "handoff-completion": {
+      "config": {
+        "max_steps": 30,
+        "planner_progress_budget": 1536,
+        "decision_observation_tokens": 8960,
+        "formatter_budget": 512,
+        "decision_budget": 256
+      },
+      "templates": {
+        "planning": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 8192,
+          "extra_body": {
+            "reasoning_effort": "max",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "formatter": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 512,
+          "extra_body": {
+            "reasoning_effort": "low",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "system",
+              "content": "Convert the supplied visible Snake plan into a\ncompact decision handoff. The current state is the factual source; use the\nvisible_slow_plan as strategic guidance and recheck it against that state.\nDo not explain your work. Begin immediately with FAST_HANDOFF and use:\nFAST_HANDOFF\nSAFE: U->(x,y)[result]; ...\nTARGET: (x,y), lifespan=integer\nROUTE: comma-separated actions\nRISKS: one short warning or none\nEND_FAST_HANDOFF\nInfer SAFE from the state using these Snake rules: state.snake is head first;\nU changes y by +1, D by -1, L changes x by -1, R by +1. Avoid reversing\nstate.snake_dir, border cells at 0 or state.size-1, internal_obstacles, and\noccupied body cells. The tail vacates its cell on a non-growing move; entering\na tail cell containing positive food causes a growing-tail collision. Food\nentries are [x,y,lifespan,value]; positive food grows the snake. Actions happen\nbefore food countdown updates. List only moves you can support, with their\ntarget coordinates and result (move or eat_food); write SAFE: uncertain if\nyou cannot establish a safe move. No precomputed action results are supplied.\nFor TARGET, select a positive state.foods entry and copy its lifespan; do not\nuse the snake head. Derive ROUTE from the visible plan, at most five letters\nseparated by commas with no spaces; use uncertain if unsupported. RISKS has\nat most three words. Emit END_FAST_HANDOFF within the output-token budget.\n"
+            },
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "reactive": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "action": {
+              "type": "choice",
+              "instructions": {
+                "task": "Select the single best action for the current turn.",
+                "reactive_prompt": "",
+                "selection_rule": "Follow the reactive_prompt and return exactly one listed option key; do not invent hidden state."
+              },
+              "criteria": {
+                "move_left": {
+                  "action": "L",
+                  "meaning": "Move the snake head one cell left."
+                },
+                "move_right": {
+                  "action": "R",
+                  "meaning": "Move the snake head one cell right."
+                },
+                "move_up": {
+                  "action": "U",
+                  "meaning": "Move the snake head one cell up."
+                },
+                "move_down": {
+                  "action": "D",
+                  "meaning": "Move the snake head one cell down."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "handoff-per-step": {
+      "config": {
+        "max_steps": 30,
+        "planner_progress_budget": 1536,
+        "decision_observation_tokens": 8960,
+        "formatter_budget": 512,
+        "decision_budget": 256
+      },
+      "templates": {
+        "planning": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 1536,
+          "extra_body": {
+            "reasoning_effort": "max",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "formatter": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 512,
+          "extra_body": {
+            "reasoning_effort": "low",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "system",
+              "content": "Convert the supplied visible Snake plan into a\ncompact decision handoff. The current state is the factual source; use the\nvisible_slow_plan as strategic guidance and recheck it against that state.\nDo not explain your work. Begin immediately with FAST_HANDOFF and use:\nFAST_HANDOFF\nSAFE: U->(x,y)[result]; ...\nTARGET: (x,y), lifespan=integer\nROUTE: comma-separated actions\nRISKS: one short warning or none\nEND_FAST_HANDOFF\nInfer SAFE from the state using these Snake rules: state.snake is head first;\nU changes y by +1, D by -1, L changes x by -1, R by +1. Avoid reversing\nstate.snake_dir, border cells at 0 or state.size-1, internal_obstacles, and\noccupied body cells. The tail vacates its cell on a non-growing move; entering\na tail cell containing positive food causes a growing-tail collision. Food\nentries are [x,y,lifespan,value]; positive food grows the snake. Actions happen\nbefore food countdown updates. List only moves you can support, with their\ntarget coordinates and result (move or eat_food); write SAFE: uncertain if\nyou cannot establish a safe move. No precomputed action results are supplied.\nFor TARGET, select a positive state.foods entry and copy its lifespan; do not\nuse the snake head. Derive ROUTE from the visible plan, at most five letters\nseparated by commas with no spaces; use uncertain if unsupported. RISKS has\nat most three words. Emit END_FAST_HANDOFF within the output-token budget.\n"
+            },
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "reactive": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "action": {
+              "type": "choice",
+              "instructions": {
+                "task": "Select the single best action for the current turn.",
+                "reactive_prompt": "",
+                "selection_rule": "Follow the reactive_prompt and return exactly one listed option key; do not invent hidden state."
+              },
+              "criteria": {
+                "move_left": {
+                  "action": "L",
+                  "meaning": "Move the snake head one cell left."
+                },
+                "move_right": {
+                  "action": "R",
+                  "meaning": "Move the snake head one cell right."
+                },
+                "move_up": {
+                  "action": "U",
+                  "meaning": "Move the snake head one cell up."
+                },
+                "move_down": {
+                  "action": "D",
+                  "meaning": "Move the snake head one cell down."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "dynajev": {
+      "config": {
+        "max_steps": 30,
+        "planner_progress_budget": 1536,
+        "decision_observation_tokens": 8960,
+        "formatter_budget": 512,
+        "decision_budget": 256
+      },
+      "templates": {
+        "planning": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 8192,
+          "extra_body": {
+            "reasoning_effort": "max",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "formatter": {
+          "temperature": 0.3,
+          "top_p": 0.8,
+          "max_tokens": 512,
+          "extra_body": {
+            "reasoning_effort": "low",
+            "thinking": {
+              "type": "enabled"
+            }
+          },
+          "messages": [
+            {
+              "role": "system",
+              "content": "Convert the supplied visible Snake plan into a\ncompact decision handoff. The current state is the factual source; use the\nvisible_slow_plan as strategic guidance and recheck it against that state.\nDo not explain your work. Begin immediately with FAST_HANDOFF and use:\nFAST_HANDOFF\nSAFE: U->(x,y)[result]; ...\nTARGET: (x,y), lifespan=integer\nROUTE: comma-separated actions\nRISKS: one short warning or none\nEND_FAST_HANDOFF\nInfer SAFE from the state using these Snake rules: state.snake is head first;\nU changes y by +1, D by -1, L changes x by -1, R by +1. Avoid reversing\nstate.snake_dir, border cells at 0 or state.size-1, internal_obstacles, and\noccupied body cells. The tail vacates its cell on a non-growing move; entering\na tail cell containing positive food causes a growing-tail collision. Food\nentries are [x,y,lifespan,value]; positive food grows the snake. Actions happen\nbefore food countdown updates. List only moves you can support, with their\ntarget coordinates and result (move or eat_food); write SAFE: uncertain if\nyou cannot establish a safe move. No precomputed action results are supplied.\nFor TARGET, select a positive state.foods entry and copy its lifespan; do not\nuse the snake head. Derive ROUTE from the visible plan, at most five letters\nseparated by commas with no spaces; use uncertain if unsupported. RISKS has\nat most three words. Emit END_FAST_HANDOFF within the output-token budget.\n"
+            },
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "model": "glm-5.3-flash"
+        },
+        "reactive": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "action": {
+              "type": "choice",
+              "instructions": {
+                "task": "Select the single best action for the current turn.",
+                "reactive_prompt": "",
+                "selection_rule": "Follow the reactive_prompt and return exactly one listed option key; do not invent hidden state."
+              },
+              "criteria": {
+                "move_left": {
+                  "action": "L",
+                  "meaning": "Move the snake head one cell left."
+                },
+                "move_right": {
+                  "action": "R",
+                  "meaning": "Move the snake head one cell right."
+                },
+                "move_up": {
+                  "action": "U",
+                  "meaning": "Move the snake head one cell up."
+                },
+                "move_down": {
+                  "action": "D",
+                  "meaning": "Move the snake head one cell down."
+                }
+              }
+            }
+          }
+        },
+        "replan": {
+          "state": {},
+          "model": "jev-1.13.0",
+          "questions": {
+            "replan": {
+              "type": "choice",
+              "instructions": "Decide whether the current slow plan can safely guide the next one or two actions from the current state.\nUse only the supplied states, executed actions, and visible slow-plan prefix.\nIdentify the remaining intended actions when they are explicit; do not replay actions already executed or invent unseen plan steps.\nChoose REPLAN if following the remaining plan would create a concrete near-term collision or trap, if its target cannot be reached before expiry, or if its goal is complete with no applicable continuation.\nEvaluate risks using the actual game rules, expected body movement, and remaining food lifetime.\nChoose CONTINUE when the remaining guidance is still safe and applicable.\nNormal progress, unrelated new food, and an incomplete prefix alone do not justify replanning.\nSelect exactly one flag: REPLAN or CONTINUE. Do not explain your choice.\n",
+              "criteria": {
+                "REPLAN": "Discard the old plan and plan again from the current state.",
+                "CONTINUE": "Keep the current plan and reveal its next prefix."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

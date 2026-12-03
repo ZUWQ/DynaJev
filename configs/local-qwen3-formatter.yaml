@@ -1,0 +1,19 @@
+# API 地址和密钥直接写在本文件；本地 vLLM 未启用鉴权，密钥填 EMPTY。
+model: qwen3-14b-local
+url: "${DYNAJEV_LOCAL_MODEL_URL}"
+api_key: "EMPTY"
+request_timeout: 600
+max_retries: 20  # 首次失败后最多重试 20 次；耗尽后报错，不跳过
+retry_base_delay: 30  # 两个 delay 相等时，每次重试前固定等待 30 秒
+retry_max_delay: 30
+audit_requests: true
+inference_parameters:
+  temperature: 0.3
+  top_p: 0.8
+  max_tokens: 64
+  seed: 0
+  extra_body:
+    top_k: 20
+    min_p: 0.0
+    chat_template_kwargs:
+      enable_thinking: false

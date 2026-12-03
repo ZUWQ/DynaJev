@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite DynaJev and the upstream environment projects."
+title: "DynaJev: Timely Guidance for Fast Decisions"
+type: software
+version: 0.1.0
+authors:
+  - name: "DynaJev research team"
+abstract: "Research implementation of dynamic LLM and Jev collaboration under time pressure."
+keywords:
+  - real-time reasoning
+  - language agents
+  - dynamic replanning
+  - skill learning

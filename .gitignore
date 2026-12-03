@@ -1,0 +1,44 @@
+# Private settings and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+/local/
+/private/
+
+# Rebuildable environment and caches
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+build/
+dist/
+*.egg-info/
+.cache/
+*.lock
+src/realtimegym/environments/overcooked_new/src/overcooked_ai_py/data/planners/*.pkl
+src/realtimegym/environments/overcooked_new/src/overcooked_ai_py/data/planners/*.pickle
+
+# Experiment outputs, logs, data, and separately downloaded model/tokenizer files
+/data/
+/runs/
+/results/
+/outputs/
+/logs/
+/vislogs/
+/models/
+/checkpoints/
+/resources/tokenizers/
+/resources/huggingface/
+*.safetensors
+*.gguf
+*.pt
+*.pth
+.DS_Store

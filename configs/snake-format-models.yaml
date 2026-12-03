@@ -1,0 +1,23 @@
+# 单次 Python 运行未指定 --model-profile 时使用这一组。
+# Shell 批量入口按其中的 model_profiles 数组逐组运行，并显式传入 --model-profile。
+active_profile: glm5_3_flash
+
+# 路径相对于本文件所在目录；也可以填写绝对路径。
+# 这里只绑定角色与配置文件，模型参数仍在各自 YAML 中维护。
+model_profiles:
+  qwen3_14b:
+    planner: local-qwen3-planning.yaml
+    fast_formatter: local-qwen3-formatter.yaml
+    slow_formatter: local-qwen3-planning.yaml
+
+  # GLM 的 fast_formatter 使用 low 推理强度，仍会思考。
+  # GLM endpoints and keys are supplied by environment variables (see .env.example).
+  glm5_3_flash:
+    planner: glm5.3-flash-planning.yaml
+    fast_formatter: glm5.3-flash-formatter.yaml
+    slow_formatter: glm5.3-flash-planning.yaml
+
+  glm5_3:
+    planner: glm5.3-planning.yaml
+    fast_formatter: glm5.3-formatter.yaml
+    slow_formatter: glm5.3-planning.yaml

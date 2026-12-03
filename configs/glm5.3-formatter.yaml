@@ -1,0 +1,23 @@
+# GLM-5.3 轻量推理 Formatter，供 fast_handoff / fast_handoff_raw 使用。
+# 本模型不能关闭 thinking；low 仍会推理，不等同于 Qwen 的非思考模式。
+# 官方说明：https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3
+# API 地址和实际密钥直接写在本文件中。
+model: glm-5.3
+url: ${DYNAJEV_GLM53_BASE_URL}
+api_key: "${DYNAJEV_GLM53_API_KEY}"
+
+request_timeout: 600
+max_retries: 20  # 首次失败后最多重试 20 次；耗尽后报错，不跳过
+retry_base_delay: 30  # 两个 delay 相等时，每次重试前固定等待 30 秒
+retry_max_delay: 30
+audit_requests: true
+inference_parameters:
+  temperature: 0.3
+  top_p: 0.8
+  # 实验运行时按 Formatter 预算覆盖；256 包含思考，可能在输出 handoff 前截断。
+  max_tokens: 256
+  # 智谱文档未列出 top_k、min_p、seed，不照搬 Qwen/vLLM 的这些参数。
+  extra_body:
+    reasoning_effort: low
+    thinking:
+      type: enabled
